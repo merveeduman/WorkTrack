@@ -43,10 +43,14 @@ private final JwtService jwtService;
 
    public LoginResponse login(LoginRequest request) {
 
+    String normalizedEmail = request.email()
+            .trim()
+            .toLowerCase(java.util.Locale.ROOT);
+
     Authentication authentication =
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
-                            request.email(),
+                            normalizedEmail,
                             request.password()
                     )
             );

@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.validation.FieldError;
 import java.util.HashMap;
 import java.util.Map;
+import org.springframework.security.authentication.BadCredentialsException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -21,7 +22,14 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.NOT_FOUND)
                 .body(exception.getMessage());
     }
+@ExceptionHandler(BadCredentialsException.class)
+public ResponseEntity<String> handleBadCredentials(
+        BadCredentialsException exception) {
 
+    return ResponseEntity
+            .status(HttpStatus.UNAUTHORIZED)
+            .body("E-posta veya şifre hatalı.");
+}
     @ExceptionHandler(Exception.class)
     public ResponseEntity<String> handleGeneralException(
             Exception exception) {
