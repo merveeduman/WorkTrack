@@ -1,0 +1,20 @@
+services:
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: worktrack-agent
+    restart: unless-stopped
+    environment:
+      JENKINS_AGENT_NAME: worktrack-agent
+      JENKINS_URL: http://worktrack-jenkins-controller:8080/
+      JENKINS_SECRET: ${JENKINS_AGENT_SECRET}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+    networks:
+      - jenkins-network
+
+networks:
+  jenkins-network:
+    external: true
+    name: worktrack-ci-network

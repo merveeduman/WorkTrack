@@ -1,12 +1,14 @@
+
 package com.merve.worktrack.service;
 
+import com.merve.worktrack.exception.ResourceNotFoundException;
 import com.merve.worktrack.model.Task;
 import com.merve.worktrack.model.User;
 import com.merve.worktrack.repository.TaskRepository;
 import com.merve.worktrack.repository.UserRepository;
-import com.merve.worktrack.exception.ResourceNotFoundException;
 import com.merve.worktrack.service.strategy.TaskFilterStrategy;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,15 +16,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 
 @ExtendWith(MockitoExtension.class)
 class TaskServiceTest {
@@ -38,6 +45,8 @@ class TaskServiceTest {
 
     private TaskService taskService;
 
+    private User currentUser;
+
     @BeforeEach
     void setUp() {
         taskService = new TaskService(
@@ -45,163 +54,233 @@ class TaskServiceTest {
                 userRepository,
                 List.of(pendingStrategy)
         );
+
+        currentUser = new User("Merve", "merve@example.com");
+        currentUser.setId(1L);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // Testlerde kullanıcı giriş yapmış gibi SecurityContext oluşturur.
+    private void authenticateUser(String email, String role) {
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(
+                        email,
+                        null,
+                        List.of(new SimpleGrantedAuthority("ROLE_" + role))
+                );
+
+        SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
+    }
+
+    private void mockCurrentUser() {
+        when(userRepository.findByEmail("merve@example.com"))
+                .thenReturn(Optional.of(currentUser));
     }
 
     @Test
-void createTask_ShouldSaveTask() {
+    void createTask_ShouldSaveTask() {
+        authenticateUser("merve@example.com", "USER");
+        mockCurrentUser();
 
-    Task task = new Task(
-            null,
-            "Java öğren",
-            "JUnit çalış",
-            "PENDING"
-    );
+        Task task = new Task(
+                null,
+                "Learn Java",
+                "Study JUnit",
+                "PENDING"
+        );
 
-    when(taskRepository.save(task)).thenReturn(task);
+        when(taskRepository.save(task)).thenReturn(task);
 
-    Task result = taskService.createTask(task);
+        Task result = taskService.createTask(task);
 
-    assertNotNull(result);
-    assertEquals("Java öğren", result.getTitle());
+        assertNotNull(result);
+        assertEquals("Learn Java", result.getTitle());
+        assertSame(currentUser, result.getUser());
 
-    verify(taskRepository).save(task);
-}
-@Test
-void getTaskById_ShouldReturnTask_WhenTaskExists() {
+        verify(taskRepository).save(task);
+    }
 
-    Task task = new Task(
-            1L,
-            "Java",
-            "Spring Boot",
-            "PENDING"
-    );
+    @Test
+    void getTaskById_ShouldReturnTask_WhenTaskExists() {
+        authenticateUser("merve@example.com", "USER");
+        mockCurrentUser();
 
-    when(taskRepository.findById(1L))
-            .thenReturn(Optional.of(task));
+        Task task = new Task(
+                1L,
+                "Learn Java",
+                "Study Spring Boot",
+                "PENDING"
+        );
+        task.setUser(currentUser);
 
-    Task result = taskService.getTaskById(1L);
+        when(taskRepository.findById(1L))
+                .thenReturn(Optional.of(task));
 
-    assertEquals(1L, result.getId());
-    assertEquals("Java", result.getTitle());
-}
-@Test
-void getTaskById_ShouldThrowException_WhenTaskNotFound() {
+        Task result = taskService.getTaskById(1L);
 
-    when(taskRepository.findById(999L))
-            .thenReturn(Optional.empty());
+        assertEquals(1L, result.getId());
+        assertEquals("Learn Java", result.getTitle());
+    }
 
-    assertThrows(
-            ResourceNotFoundException.class,
-            () -> taskService.getTaskById(999L)
-    );
-}
-@Test
-void updateTask_ShouldUpdateExistingTask() {
+    @Test
+    void getTaskById_ShouldThrowException_WhenTaskNotFound() {
+        when(taskRepository.findById(999L))
+                .thenReturn(Optional.empty());
 
-    Task existingTask = new Task(
-            1L,
-            "Eski başlık",
-            "Eski açıklama",
-            "PENDING"
-    );
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> taskService.getTaskById(999L)
+        );
+    }
 
-    Task updatedTask = new Task(
-            null,
-            "Yeni başlık",
-            "Yeni açıklama",
-            "IN_PROGRESS"
-    );
+    @Test
+    void updateTask_ShouldUpdateExistingTask() {
+        authenticateUser("merve@example.com", "USER");
+        mockCurrentUser();
 
-    when(taskRepository.findById(1L))
-            .thenReturn(Optional.of(existingTask));
+        Task existingTask = new Task(
+                1L,
+                "Old title",
+                "Old description",
+                "PENDING"
+        );
+        existingTask.setUser(currentUser);
 
-    when(taskRepository.save(existingTask))
-            .thenReturn(existingTask);
+        Task updatedTask = new Task(
+                null,
+                "New title",
+                "New description",
+                "IN_PROGRESS"
+        );
 
-    Task result = taskService.updateTask(1L, updatedTask);
+        when(taskRepository.findById(1L))
+                .thenReturn(Optional.of(existingTask));
 
-    assertEquals("Yeni başlık", result.getTitle());
-    assertEquals("Yeni açıklama", result.getDescription());
-    assertEquals("IN_PROGRESS", result.getStatus());
+        when(taskRepository.save(existingTask))
+                .thenReturn(existingTask);
 
-    verify(taskRepository).save(existingTask);
-}
-@Test
-void deleteTask_ShouldDeleteTask_WhenTaskExists() {
+        Task result = taskService.updateTask(1L, updatedTask);
 
-    when(taskRepository.existsById(1L)).thenReturn(true);
+        assertEquals("New title", result.getTitle());
+        assertEquals("New description", result.getDescription());
+        assertEquals("IN_PROGRESS", result.getStatus());
 
-    boolean result = taskService.deleteTask(1L);
+        verify(taskRepository).save(existingTask);
+    }
 
-    assertTrue(result);
+    @Test
+    void deleteTask_ShouldDeleteTask_WhenTaskExists() {
+        authenticateUser("merve@example.com", "USER");
+        mockCurrentUser();
 
-    verify(taskRepository).deleteById(1L);
-}
-@Test
-void deleteTask_ShouldReturnFalse_WhenTaskNotExists() {
+        Task task = new Task(
+                1L,
+                "Learn Java",
+                "Study Spring",
+                "PENDING"
+        );
+        task.setUser(currentUser);
 
-    when(taskRepository.existsById(999L)).thenReturn(false);
+        when(taskRepository.existsById(1L)).thenReturn(true);
 
-    boolean result = taskService.deleteTask(999L);
+        when(taskRepository.findById(1L))
+                .thenReturn(Optional.of(task));
 
-    assertFalse(result);
+        boolean result = taskService.deleteTask(1L);
 
-    verify(taskRepository, never()).deleteById(999L);
-}
-@Test
-void assignTaskToUser_ShouldAssignUserToTask() {
+        assertTrue(result);
 
-    Task task = new Task(
-            1L,
-            "Java",
-            "Spring",
-            "PENDING"
-    );
+        verify(taskRepository).delete(task);
+    }
 
-    User user = new User("Merve", "merve@example.com");
-    when(taskRepository.save(task)).thenReturn(task);
-    when(taskRepository.findById(1L))
-            .thenReturn(Optional.of(task));
+    @Test
+    void deleteTask_ShouldReturnFalse_WhenTaskDoesNotExist() {
+        when(taskRepository.existsById(999L)).thenReturn(false);
 
-    when(userRepository.findById(1L))
-            .thenReturn(Optional.of(user));
+        boolean result = taskService.deleteTask(999L);
 
-    Task result = taskService.assignTaskToUser(1L, 1L);
+        assertFalse(result);
 
-    assertNotNull(result.getUser());
-    assertSame(user, result.getUser());
-}
-@Test
-void getTasksByStatus_ShouldUsePendingStrategy() {
+        verify(taskRepository, never()).delete(any(Task.class));
+    }
 
-    Pageable pageable = PageRequest.of(0, 5);
+    @Test
+    void assignTaskToUser_ShouldAssignUserToTask() {
+        authenticateUser("admin@example.com", "ADMIN");
 
-    Task task = new Task(
-            1L,
-            "Java",
-            "Spring",
-            "PENDING"
-    );
+        Task task = new Task(
+                1L,
+                "Learn Java",
+                "Study Spring",
+                "PENDING"
+        );
 
-    Page<Task> expectedPage = new PageImpl<>(
-            List.of(task),
-            pageable,
-            1
-    );
+        User assignedUser = new User(
+                "Merve",
+                "merve@example.com"
+        );
+        assignedUser.setId(1L);
 
-    when(pendingStrategy.supports("PENDING"))
-            .thenReturn(true);
+        when(taskRepository.findById(1L))
+                .thenReturn(Optional.of(task));
 
-    when(pendingStrategy.filter(pageable))
-            .thenReturn(expectedPage);
+        when(userRepository.findById(1L))
+                .thenReturn(Optional.of(assignedUser));
 
-    Page<Task> result = taskService.getTasksByStatus(
-            "PENDING",
-            pageable
-    );
+        when(taskRepository.save(task)).thenReturn(task);
 
-    assertEquals(1, result.getTotalElements());
+        Task result = taskService.assignTaskToUser(1L, 1L);
 
-    verify(pendingStrategy).filter(pageable);
-}
+        assertNotNull(result.getUser());
+        assertSame(assignedUser, result.getUser());
+
+        verify(taskRepository).save(task);
+    }
+
+    @Test
+    void getTasksByStatus_ShouldReturnOnlyCurrentUsersTasks() {
+        authenticateUser("merve@example.com", "USER");
+        mockCurrentUser();
+
+        Pageable pageable = PageRequest.of(0, 5);
+
+        Task task = new Task(
+                1L,
+                "Learn Java",
+                "Study Spring",
+                "PENDING"
+        );
+        task.setUser(currentUser);
+
+        Page<Task> expectedPage =
+                new PageImpl<>(List.of(task), pageable, 1);
+
+        when(pendingStrategy.supports("PENDING"))
+                .thenReturn(true);
+
+        when(taskRepository.findByStatusAndUser_Id(
+                "PENDING",
+                currentUser.getId(),
+                pageable
+        )).thenReturn(expectedPage);
+
+        Page<Task> result =
+                taskService.getTasksByStatus("PENDING", pageable);
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Learn Java", result.getContent().get(0).getTitle());
+
+        verify(taskRepository).findByStatusAndUser_Id(
+                "PENDING",
+                currentUser.getId(),
+                pageable
+        );
+
+        verify(pendingStrategy, never()).filter(pageable);
+    }
 }

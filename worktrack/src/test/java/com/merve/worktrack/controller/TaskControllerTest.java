@@ -1,23 +1,27 @@
 
 package com.merve.worktrack.controller;
 
-import com.merve.worktrack.controller.TaskController;
 import com.merve.worktrack.model.Task;
 import com.merve.worktrack.service.TaskService;
+import com.merve.worktrack.service.JwtService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.core.userdetails.UserDetailsService;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(TaskController.class)
+@AutoConfigureMockMvc(addFilters = false)
 class TaskControllerTest {
 
     @Autowired
@@ -26,11 +30,16 @@ class TaskControllerTest {
     @MockitoBean
     private TaskService taskService;
 
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private UserDetailsService userDetailsService;
+
     // TEST 1: Görev listesi başarıyla getiriliyor mu?
     @Test
     void getAllTasks_ShouldReturnTasks() throws Exception {
 
-        // Arrange
         Task task = new Task(
                 1L, "Rapor hazırla", "Aylık rapor", "PENDING"
         );
@@ -38,7 +47,6 @@ class TaskControllerTest {
         when(taskService.getAllTasks())
                 .thenReturn(List.of(task));
 
-        // Act & Assert
         mockMvc.perform(get("/api/tasks"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
@@ -52,7 +60,6 @@ class TaskControllerTest {
     @Test
     void getTaskById_ShouldReturnTask() throws Exception {
 
-        // Arrange
         Task task = new Task(
                 1L, "Rapor hazırla", "Aylık rapor", "PENDING"
         );
@@ -60,7 +67,6 @@ class TaskControllerTest {
         when(taskService.getTaskById(1L))
                 .thenReturn(task);
 
-        // Act & Assert
         mockMvc.perform(get("/api/tasks/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
@@ -74,7 +80,6 @@ class TaskControllerTest {
     @Test
     void createTask_ShouldReturnCreatedTask() throws Exception {
 
-        // Arrange
         Task createdTask = new Task(
                 1L, "Rapor hazırla", "Aylık rapor", "PENDING"
         );
@@ -82,7 +87,6 @@ class TaskControllerTest {
         when(taskService.createTask(any(Task.class)))
                 .thenReturn(createdTask);
 
-        // Act & Assert
         mockMvc.perform(post("/api/tasks")
                         .contentType("application/json")
                         .content("""
@@ -100,12 +104,11 @@ class TaskControllerTest {
         verify(taskService).createTask(any(Task.class));
     }
 
-    // TEST 4: Geçersiz görev isteği reddediliyor mu?
+    // TEST 4: Boş başlıklı görev isteği reddediliyor mu?
     @Test
     void createTask_ShouldReturnBadRequest_WhenTitleIsBlank()
             throws Exception {
 
-        // Act & Assert
         mockMvc.perform(post("/api/tasks")
                         .contentType("application/json")
                         .content("""
