@@ -1,4 +1,4 @@
-pipeline {
+﻿pipeline {
     agent {
         label 'worktrack-agent'
     }
@@ -14,9 +14,18 @@ pipeline {
         stage('Backend Tests') {
             steps {
                 dir('worktrack') {
-                    echo 'Spring Boot testleri calistiriliyor...'
-                    sh 'chmod +x mvnw'
-                    sh './mvnw clean test'
+                    echo 'Spring Boot testleri PostgreSQL CI veritabaninda calistiriliyor...'
+
+                    withEnv([
+                        'SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/worktrack_ci',
+                        'SPRING_DATASOURCE_USERNAME=worktrack_ci'
+                    ]) {
+                        sh '''
+                            chmod +x mvnw
+                            export SPRING_DATASOURCE_PASSWORD="$CI_POSTGRES_PASSWORD"
+                            ./mvnw clean test
+                        '''
+                    }
                 }
             }
         }
